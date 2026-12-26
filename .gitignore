@@ -1,0 +1,21 @@
+# Fabriqué par Godot et par les scripts d'export
+.godot/
+android/
+build/
+
+# Site publié : il vit dans la branche gh-pages
+store/site/
+
+# Vidéos rendues (sauf la version légère) et essais
+store/video/*.mp4
+!store/video/AkwabaMahjong-pub-30s-leger.mp4
+store/video/*.wav
+art_src/apercu.png
+__pycache__/
+
+# Clés de signature : ne jamais les publier
+*.keystore
+*.jks
+*.p12
+*.pem
+.env*
