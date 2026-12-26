@@ -1,0 +1,273 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pub Akwaba Mahjong (30 s)</title>
+<style>
+@font-face{font-family:Cooper;src:url(/police.ttf)}
+body{margin:0;background:#222}canvas{display:block;height:100vh}
+</style>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// Chaque image est une fonction pure du temps : render(t), t en secondes.
+const c = document.getElementById('c'), g = c.getContext('2d'), W = 1080, H = 1920;
+const I = {};
+const NAMES = ['bg_home','bg_game','logo','dev','tile','icon','halo','star_on','star_off','bar_top','spark','tile_glow','pill_green','pill_orange',
+  ...Array.from({length:16}, (_, i) => 'sym_' + String(i).padStart(2, '0'))];
+const SHOTS = ['niveau_2', 'niveau_9', 'niveau_16', 'niveau_24'];
+const GOLD = '#FFD25A', CREAM = '#FFF6E0', ORANGE = '#F77F00', GREEN = '#0B8F55', BROWN = '#2A1003';
+const CUTS = [4, 8.5, 13.5, 18.25, 21, 26.5];
+
+const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const P = (t, a, d) => cl((t - a) / d);
+const out = x => 1 - Math.pow(1 - x, 3);
+const inn = x => x * x * x;
+const io = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const back = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2);
+const pop = (t, a, d = .38) => back(P(t, a, d));
+const mix = (a, b, x) => a + (b - a) * x;
+const rnd = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+function at(x, y, s, r, f, a = 1) {
+  if (s <= 0 || a <= 0) return;
+  g.save(); g.translate(x, y); g.rotate(r); g.scale(s, s); g.globalAlpha *= a; f(); g.restore();
+}
+const img = (n, x, y, w, s = 1, r = 0, a = 1) => at(x, y, s, r, () => { const i = I[n], h = w * i.height / i.width; g.drawImage(i, -w / 2, -h / 2, w, h); }, a);
+function cover(n, zoom = 1, dx = 0, dy = 0) {
+  const i = I[n], k = Math.max(W / i.width, H / i.height) * zoom;
+  g.drawImage(i, (W - i.width * k) / 2 + dx, (H - i.height * k) / 2 + dy, i.width * k, i.height * k);
+}
+function text(s, x, y, size, o = {}) {
+  at(x, y, o.s ?? 1, o.r ?? 0, () => {
+    g.font = `${size}px Cooper`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const w = g.measureText(s).width, max = o.max ?? 940; if (w > max) g.scale(max / w, max / w);
+    if (o.line !== 0) {
+      g.strokeStyle = o.stroke ?? BROWN; g.lineWidth = o.line ?? size * .2;
+      g.save(); g.translate(0, size * .06); g.strokeText(s, 0, 0); g.restore(); g.strokeText(s, 0, 0);
+    }
+    if (o.fill) g.fillStyle = o.fill;
+    else { const l = g.createLinearGradient(0, -size * .45, 0, size * .45); l.addColorStop(0, '#FFF4C4'); l.addColorStop(.5, '#FFC83D'); l.addColorStop(1, '#F58A12'); g.fillStyle = l; }
+    g.fillText(s, 0, 0);
+  }, o.a ?? 1);
+}
+// tuile du jeu, centrée, largeur w
+function tile(n, x, y, w, s = 1, r = 0, a = 1, glow = 0) {
+  at(x, y, s * w / 280, r, () => {
+    g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 26 * s * w / 280; g.shadowOffsetY = 16 * s * w / 280; g.drawImage(I.tile, -140, -182); g.restore();
+    if (glow > 0) { g.save(); g.globalAlpha *= glow; g.strokeStyle = GOLD; g.lineWidth = 16; g.shadowColor = '#FFE27A'; g.shadowBlur = 40; g.beginPath(); g.roundRect(-136, -178, 254, 318, 38); g.stroke(); g.restore(); }
+    g.drawImage(I['sym_' + String(n).padStart(2, '0')], -122, -154, 226, 271);
+  }, a);
+}
+function rays(x, y, t, col, a) {
+  at(x, y, 1, t * .25, () => {
+    g.fillStyle = col;
+    for (let i = 0; i < 14; i++) { const k = i * Math.PI / 7; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 1700, k, k + .2); g.fill(); }
+  }, a);
+}
+function burst(x, y, t, a, n = 26, R = 520, seed = 1) {
+  const p = (t - a) / .8; if (p <= 0 || p >= 1) return;
+  const cols = [GOLD, ORANGE, '#FFFFFF', '#18B56C'];
+  for (let i = 0; i < n; i++) {
+    const an = rnd(i + seed) * 6.283, d = R * (.35 + .65 * rnd(i * 3 + seed)) * out(p);
+    at(x + Math.cos(an) * d, y + Math.sin(an) * d + 260 * p * p, 1 - p, an + p * 5, () => {
+      g.fillStyle = cols[i % 4]; g.beginPath(); g.moveTo(0, -24); g.lineTo(19, 0); g.lineTo(0, 24); g.lineTo(-19, 0); g.fill();
+    });
+  }
+  g.save(); g.globalAlpha = (1 - p) * .8; g.strokeStyle = '#FFF3C0'; g.lineWidth = 26 * (1 - p); g.beginPath(); g.arc(x, y, R * .8 * out(p), 0, 7); g.stroke(); g.restore();
+}
+function confetti(t, a, n = 70) {
+  const cols = [ORANGE, '#FFFFFF', '#18B56C', GOLD];
+  const q = t - a; if (q < 0) return;
+  for (let i = 0; i < n; i++) {
+    const y = -80 + (420 + 380 * rnd(i)) * q - 500 * rnd(i + 9); if (y > H + 40) continue;
+    at(rnd(i + 50) * W + Math.sin(q * 3 + i) * 50, y, 1, q * 4 * (rnd(i + 3) - .5) * 2 + i, () => { g.fillStyle = cols[i % 4]; g.fillRect(-13, -8 * Math.abs(Math.cos(q * 6 + i)) - 1, 26, 16 * Math.abs(Math.cos(q * 6 + i)) + 2); });
+  }
+}
+function frieze(y, h, dir = 1) {
+  g.fillStyle = BROWN; g.fillRect(0, y - 10, W, h + 20); g.fillStyle = '#E3AE3C'; g.fillRect(0, y - 14, W, 8); g.fillRect(0, y + h + 6, W, 8);
+  const cols = [ORANGE, CREAM, GREEN], n = 9, w = W / n;
+  for (let i = 0; i < n; i++) { g.fillStyle = cols[i % 3]; g.beginPath(); const a = dir > 0 ? y : y + h, b = dir > 0 ? y + h : y; g.moveTo(i * w + 6, a); g.lineTo((i + 1) * w - 6, a); g.lineTo((i + .5) * w, b); g.fill(); }
+}
+function finger(x, y, press) {
+  at(x, y, 1, 0, () => {
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.arc(0, 0, 70 - 18 * press, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.arc(0, 0, 36 - 6 * press, 0, 7); g.fill();
+    if (press > 0) { g.strokeStyle = `rgba(255,255,255,${press})`; g.lineWidth = 8; g.beginPath(); g.arc(0, 0, 70 + 60 * (1 - press), 0, 7); g.stroke(); }
+  });
+}
+
+// ---------- scènes ----------
+function s1(t) { // Akwaba !
+  cover('bg_home', 1.22 - .035 * t, 0, 40 - 12 * t);
+  const hit = .5, after = t - hit;
+  if (after > 0) rays(W / 2, 640, t, '#FFE28A', .28 * P(t, hit, .3));
+  const shake = after > 0 ? 26 * Math.exp(-after * 9) * Math.sin(after * 70) : 0;
+  g.save(); g.translate(shake, shake * .6);
+  // choc des deux tuiles puis elles s'écartent sous le logo
+  const inx = inn(P(t, 0, hit)), op = back(P(t, .72, .5));
+  const lx = mix(170, W / 2 - 128, inx), rx = mix(W - 170, W / 2 + 128, inx);
+  const y = mix(860, 1300, op), sp = 150 * op;
+  tile(0, lx - sp, y + 26 * op, 260, 1.05, mix(-.35, 0, inx) - .13 * op);
+  tile(2, rx + sp, y + 26 * op, 260, 1.05, mix(.35, 0, inx) + .13 * op);
+  if (t > .8) tile(1, W / 2, 1270, 300, pop(t, .85, .45), 0);
+  burst(W / 2, 860, t, hit, 34, 700, 3);
+  if (t > .72) { img('logo', W / 2, 600, 960, pop(t, .72, .5) * (1 + .012 * Math.sin(t * 4))); }
+  g.restore();
+  if (after > 0) { g.fillStyle = `rgba(255,248,220,${.85 * Math.exp(-after * 9)})`; g.fillRect(0, 0, W, H); }
+  text('Le mahjong aux couleurs', W / 2, 960, 74, { fill: CREAM, s: pop(t, 1.95), r: -.015 });
+  text('de la Côte d’Ivoire', W / 2, 1050, 94, { s: pop(t, 2.55), r: -.015 });
+}
+const WORDS = [[0, 'Mangue', 4.12, '#C2410C', '#F59E0B'], [2, 'Cacao', 4.64, '#4A1D0A', '#A1501F'], [4, 'Djembé', 5.13, '#0A5A38', '#16A066'], [14, 'Alloco', 5.71, '#B4530A', '#FBBF24']];
+function s2(t) { // les symboles
+  if (t < 6.75) {
+    let k = 0; WORDS.forEach((w, i) => { if (t >= w[2]) k = i; });
+    const draw = (i, r) => {
+      const w = WORDS[i]; g.save();
+      if (r < 1) { g.beginPath(); g.arc(W / 2, 860, 1500 * out(r) + 1, 0, 7); g.clip(); }
+      const l = g.createRadialGradient(W / 2, 860, 60, W / 2, 860, 1250); l.addColorStop(0, w[4]); l.addColorStop(1, w[3]); g.fillStyle = l; g.fillRect(0, 0, W, H);
+      rays(W / 2, 860, t, '#FFFFFF', .1); g.restore();
+    };
+    if (k > 0) draw(k - 1, 1);
+    draw(k, k ? P(t, WORDS[k][2], .3) : 1);
+    const w = WORDS[k], a = w[2], s = pop(t, a, .32);
+    if (k > 0) { const o = WORDS[k - 1], q = P(t, a, .22); if (q < 1) tile(o[0], W / 2 - 1100 * inn(q), 820, 560, 1, -.5 * q); }
+    tile(w[0], W / 2, 820, 560, s, (1 - s) * .5 + .04 * Math.sin((t - a) * 5));
+    text(w[1], W / 2, 1370, 200, { fill: CREAM, s: pop(t, a + .06, .32), r: -.04 });
+  } else {
+    cover('bg_game', 1.05); rays(W / 2, 900, t, '#7BE0AE', .07);
+    const order = [5, 1, 12, 7, 10, 0, 6, 8, 15, 4, 2, 11, 9, 14, 3, 13];
+    order.forEach((n, i) => {
+      const x = 180 + (i % 4) * 240, y = 480 + Math.floor(i / 4) * 300, a = 6.72 + i * .045, p = P(t, a, .34);
+      const wob = t > 7.7 ? Math.sin((t - 7.7) * 9 - (i % 4 + Math.floor(i / 4)) * .7) * 14 * Math.exp(-(t - 7.7) * 1.5) : 0;
+      if (p > 0) tile(n, x, mix(-300, y, back(p)) - wob, 226, 1, (1 - p) * (rnd(i) - .5) * 2);
+    });
+    text('Tout le pays', W / 2, 220, 128, { s: pop(t, 6.95) });
+    text('est sur les tuiles !', W / 2, 1690, 96, { fill: CREAM, s: pop(t, 7.45) });
+  }
+}
+// plateau : [symbole, col, rang] ; paires vidées dans l'ordre
+const GRID = [[1, 4, 6, 1], [9, 0, 12, 15], [0, 6, 9, 4], [15, 11, 11, 12]];
+const PAIRS = [[1, 9.35, 10.05], [6, 10.2, 10.55], [0, 10.55, 10.9], [4, 10.88, 11.22], [9, 11.15, 11.48], [11, 11.4, 11.72], [15, 11.62, 11.94], [12, 11.82, 12.14]];
+const cell = (n) => { const r = []; GRID.forEach((row, j) => row.forEach((v, i) => { if (v === n) r.push([180 + i * 240, 560 + j * 300]); })); return r; };
+function s3(t) { // la partie
+  cover('bg_game', 1.05 + .01 * (t - 8.5));
+  frieze(150, 70); frieze(1720, 70, -1);
+  const done = PAIRS.filter(p => t >= p[2]).length;
+  [...PAIRS].reverse().forEach(([n, a, b], k) => {
+    const c2 = cell(n), mx = (c2[0][0] + c2[1][0]) / 2, my = (c2[0][1] + c2[1][1]) / 2;
+    c2.forEach(([x, y], i) => {
+      const tap = i ? a + (b - a) * .45 : a, sel = P(t, tap, .1), join = inn(P(t, b - .16, .16));
+      if (t >= b) return;
+      const ent = back(P(t, 8.4 + (n % 5) * .03, .3));
+      tile(n, mix(x, mx + (i ? 112 : -112), join), mix(y - 18 * sel, my, join), 226, ent * (1 + .07 * sel), 0, 1, sel);
+    });
+  });
+  PAIRS.forEach(([n, a, b], k) => {
+    const c2 = cell(n), mx = (c2[0][0] + c2[1][0]) / 2, my = (c2[0][1] + c2[1][1]) / 2;
+    const q = P(t, b, .16); if (q > 0 && q < 1) { tile(n, mx - 112, my, 226, 1.15 * (1 - q), 0, 1 - q); tile(n, mx + 112, my, 226, 1.15 * (1 - q), 0, 1 - q); }
+    burst(mx, my, t, b, 18, 330, k * 40 + 5);
+    const z = (t - b) / .7; if (z > 0 && z < 1 && k < 8) text('+' + (50 + k * 20), mx, my - 170 * out(z), 86, { a: 1 - inn(z), s: 1 });
+  });
+  // doigt : va de tuile en tuile
+  if (t > 8.95 && t < 12.1) {
+    const st = [[8.95, 540, 1500]]; PAIRS.forEach(([n, a, b]) => { const q = cell(n); st.push([a, q[0][0], q[0][1]], [a + (b - a) * .45, q[1][0], q[1][1]]); });
+    let i = 0; while (i < st.length - 1 && t >= st[i + 1][0]) i++;
+    const A = st[i], B = st[Math.min(i + 1, st.length - 1)], p = B === A ? 1 : io(P(t, A[0] + .05, B[0] - A[0] - .05));
+    finger(mix(A[1], B[1], p), mix(A[2], B[2], p) + 40, i ? 1 - P(t, A[0], .22) : 0);
+  }
+  if (t < 12.2) {
+    text(t < 10.05 ? 'Trouve la paire' : t < 10.6 ? 'Touche !' : 'Combo x' + done, W / 2, 330, 118, { s: t < 10.05 ? pop(t, 8.75) : t < 10.6 ? pop(t, 10.02, .25) : 1 + .18 * (1 - P(t, PAIRS[Math.max(0, done - 1)][2], .2)) });
+  } else {
+    rays(W / 2, 900, t, '#FFE28A', .16);
+    [[-270, 40, 12.3], [270, 40, 12.6], [0, -30, 12.45]].forEach(([dx, dy, a]) => img('star_on', W / 2 + dx, 820 + dy, dx ? 290 : 380, pop(t, a, .4), dx / 1500));
+    text('Plateau vidé !', W / 2, 1170, 138, { s: pop(t, 12.35) });
+    confetti(t, 12.2, 80);
+  }
+}
+const DIFF = [['Facile', 13.62, '#22B573', 'niveau_2', 1], ['Moyen', 14.95, '#F5B301', 'niveau_9', 2], ['Difficile', 15.72, '#F0640F', 'niveau_16', 3], ['Expert', 16.4, '#D3201C', 'niveau_24', 4]];
+function s4(t) { // la difficulté monte
+  let k = 0; DIFF.forEach((d, i) => { if (t >= d[1]) k = i; });
+  const heat = io(P(t, 14.9, 2.2));
+  const l = g.createLinearGradient(0, 0, 0, H); l.addColorStop(0, `rgb(${mix(8, 120, heat)},${mix(74, 14, heat)},${mix(48, 10, heat)})`); l.addColorStop(1, `rgb(${mix(4, 230, heat)},${mix(40, 88, heat)},${mix(28, 10, heat)})`);
+  g.fillStyle = l; g.fillRect(0, 0, W, H); rays(W / 2, 1050, t * (1 + heat), '#FFFFFF', .06 + .05 * heat);
+  // braises
+  for (let i = 0; i < 40; i++) { const q = ((t * (.35 + rnd(i) * .5) + rnd(i + 7)) % 1); g.fillStyle = `rgba(255,${190 - 90 * rnd(i)},60,${heat * (1 - q) * .9})`; g.beginPath(); g.arc(rnd(i + 20) * W + 40 * Math.sin(t * 3 + i), H * (1.02 - q), 5 + 10 * rnd(i + 2), 0, 7); g.fill(); }
+  const ask = t > 17.08, sh = k >= 2 && !ask ? 7 * (k - 1) * Math.sin(t * 60) * Math.exp(-(t - DIFF[k][1]) * 5) : 0;
+  const d = DIFF[k], q = pop(t, d[1], .35), up = ask ? io(P(t, 17.08, .35)) : 0;
+  // téléphone avec les vraies captures du jeu
+  at(W / 2 + sh, 1130 + 90 * up, 1 - .06 * up, mix(-.05, .05, k % 2) * (1 - up) + .02 * Math.sin(t * 2), () => {
+    const w = 620, h = w * 16 / 9; g.scale(1 + .05 * (1 - q), 1 + .05 * (1 - q));
+    g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 60; g.shadowOffsetY = 30; g.fillStyle = '#17100C'; g.beginPath(); g.roundRect(-w / 2 - 22, -h / 2 - 22, w + 44, h + 44, 74); g.fill(); g.restore();
+    g.strokeStyle = '#C8973A'; g.lineWidth = 5; g.beginPath(); g.roundRect(-w / 2 - 22, -h / 2 - 22, w + 44, h + 44, 74); g.stroke();
+    g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 54); g.clip(); g.drawImage(I[d[3]], -w / 2, -h / 2, w, h);
+  });
+  if (!ask) {
+    text(d[0], W / 2, 270, 178, { fill: '#FFFFFF', stroke: k > 1 ? '#5A0D05' : BROWN, s: q, r: -.03 });
+    for (let i = 0; i < 4; i++) { const on = t >= DIFF[i][1]; img('sym_15', W / 2 + (i - 1.5) * 150, 455, 130, on ? pop(t, DIFF[i][1], .35) * (i === k ? 1.15 : 1) : 1, 0, on ? 1 : .22); }
+  } else {
+    text('Tu iras', W / 2, 235, 150, { fill: CREAM, s: pop(t, 17.08), r: -.03 });
+    text('jusqu’où ?', W / 2, 410, 190, { s: pop(t, 17.3), r: -.03 });
+  }
+}
+function s5(t) { // le créateur
+  cover('bg_home', 1.12 + .02 * (t - 18), 0, 60);
+  g.fillStyle = 'rgba(30,8,30,.35)'; g.fillRect(0, 0, W, H);
+  rays(W / 2, 760, t, '#FFE28A', .2);
+  text('Un jeu créé par', W / 2, 300, 96, { fill: CREAM, s: pop(t, 18.5) });
+  [3, 6, 13, 9].forEach((n, i) => { const a = [[-390, -230], [390, -260], [-400, 250], [400, 230]][i]; tile(n, W / 2 + a[0], 760 + a[1] + 12 * Math.sin(t * 3 + i), 180, pop(t, 18.8 + i * .08), a[0] / 1900); });
+  img('dev', W / 2, 760, 640, pop(t, 18.5, .5));
+  text('Bleu Serge Alain', W / 2, 1230, 132, { s: pop(t, 19.0) });
+  at(W / 2, 1400, pop(t, 19.45), 0, () => { g.fillStyle = GREEN; g.strokeStyle = '#E3AE3C'; g.lineWidth = 6; g.beginPath(); g.roundRect(-330, -58, 660, 116, 58); g.fill(); g.stroke(); });
+  text('@realsergealain', W / 2, 1400, 68, { fill: '#FFFFFF', line: 0, s: pop(t, 19.45) });
+}
+function s6(t) { // disponible
+  const l = g.createRadialGradient(W / 2, 700, 80, W / 2, 800, 1300); l.addColorStop(0, '#FFA62B'); l.addColorStop(1, '#D45500'); g.fillStyle = l; g.fillRect(0, 0, W, H);
+  rays(W / 2, 700, t, '#FFFFFF', .13);
+  const up = io(P(t, 24, .4));
+  at(W / 2, mix(840, 560, up), pop(t, 21.1, .5) * mix(1, .68, up), .03 * Math.sin(t * 2.5), () => {
+    g.save(); g.shadowColor = 'rgba(60,15,0,.6)'; g.shadowBlur = 70; g.shadowOffsetY = 30; g.fillStyle = '#F77F00'; g.beginPath(); g.roundRect(-300, -300, 600, 600, 130); g.fill(); g.restore();
+    g.beginPath(); g.roundRect(-300, -300, 600, 600, 130); g.clip(); g.drawImage(I.icon, -300, -300, 600, 600);
+  });
+  text('Disponible', W / 2, 250, 170, { fill: CREAM, s: pop(t, 21.25), r: -.02 });
+  if (t < 24) text('maintenant !', W / 2, 1290, 140, { s: pop(t, 21.75) * (1 - inn(P(t, 23.8, .2))) });
+  if (t < 24) { const s = pop(t, 22.4) * (1 - inn(P(t, 23.8, .2))); at(W / 2, 1480, s, -.02, () => { g.fillStyle = GREEN; g.strokeStyle = '#FFF3C0'; g.lineWidth = 8; g.beginPath(); g.roundRect(-430, -75, 860, 150, 75); g.fill(); g.stroke(); }); text('Gratuit sur Android', W / 2, 1480, 80, { fill: '#FFFFFF', line: 0, s, r: -.02 }); }
+  [['Télécharge', 24.36], ['Installe', 25.05], ['Joue !', 25.68]].forEach(([w, a], i) => {
+    const s = pop(t, a, .32), y = 960 + i * 215, last = i === 2;
+    at(W / 2, y, s, 0, () => { g.save(); g.shadowColor = 'rgba(60,15,0,.5)'; g.shadowBlur = 30; g.shadowOffsetY = 14; g.fillStyle = last ? GREEN : CREAM; g.beginPath(); g.roundRect(-410, -88, 820, 176, 44); g.fill(); g.restore();
+      const n = [2, 1, 4][i]; g.drawImage(I['sym_' + String(n).padStart(2, '0')], -385, -84, 140, 168); });
+    text(w, W / 2 + 60, y, 112, { fill: last ? '#FFFFFF' : '#7A2E05', line: 0, s, max: 600 });
+    burst(W / 2, y, t, a, 12, 480, i * 30);
+  });
+}
+function s7(t) { // fin
+  cover('bg_home', 1.14 - .02 * (t - 26.5), 0, 20); rays(W / 2, 560, t, '#FFE28A', .24); confetti(t, 26.7, 60);
+  img('logo', W / 2, 480, 960, pop(t, 26.6, .5) * (1 + .012 * Math.sin(t * 4)));
+  tile(0, W / 2 - 270, 940, 250, pop(t, 26.95), -.13); tile(2, W / 2 + 270, 940, 250, pop(t, 27.05), .13); tile(1, W / 2, 910, 300, pop(t, 27.15));
+  const s = pop(t, 28.15) * (1 + .035 * Math.max(0, Math.sin((t - 28.5) * 6.283)));
+  img('pill_orange', W / 2, 1260, 820, s); text('À toi de jouer !', W / 2, 1252, 92, { fill: '#FFFFFF', line: 14, stroke: '#8A3A00', s });
+  text('Télécharge-le gratuitement ici', W / 2, 1415, 52, { fill: CREAM, s: pop(t, 27.35) });
+  at(W / 2, 1505, pop(t, 27.5), 0, () => { g.fillStyle = CREAM; g.beginPath(); g.roundRect(-470, -52, 940, 104, 52); g.fill(); });
+  text('realsergealain.github.io/AkwabaMahjong', W / 2, 1505, 46, { fill: '#0A5A38', line: 0, s: pop(t, 27.5), max: 870 });
+  text('Créé par Bleu Serge Alain', W / 2, 1620, 48, { fill: CREAM, s: pop(t, 27.7) });
+}
+// rideau à frise entre les scènes, plein écran à l'instant de la coupe
+function wipe(t) {
+  CUTS.forEach((cut, i) => {
+    const p = (t - cut + .26) / .52; if (p <= 0 || p >= 1) return;
+    const dir = i % 2 ? -1 : 1, y = dir * mix(H + 260, -H - 260, p < .5 ? .5 * out(p * 2) : .5 + .5 * inn(p * 2 - 1));
+    g.save(); g.translate(0, y); const cols = [GREEN, ORANGE, '#0A5A38', '#8A2A0A', '#D45500', GREEN];
+    g.fillStyle = cols[i]; g.fillRect(0, -100, W, H + 200); frieze(-190, 110, 1); frieze(H + 80, 110, -1);
+    img('logo', W / 2, H / 2, 620); g.restore();
+  });
+}
+const SC = [s1, s2, s3, s4, s5, s6, s7];
+function render(t) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, W, H);
+  let i = 0; while (i < CUTS.length && t >= CUTS[i]) i++;
+  g.save(); SC[i](t); g.restore(); wipe(t);
+}
+window.ready = (async () => {
+  await Promise.all([...NAMES.map(n => ['assets', n]), ...SHOTS.map(n => ['store/video', n])].map(([d, n]) => new Promise((ok, ko) => { const i = new Image(); i.onload = () => { I[n] = i; ok(); }; i.onerror = () => ko(new Error(n)); i.src = `/${d}/${n}.png`; })));
+  await document.fonts.load('80px Cooper'); return true;
+})();
+window.frame = (t, q = .95) => { render(t); return c.toDataURL('image/jpeg', q).slice(23); };
+if (!navigator.webdriver && !location.hash) ready.then(() => { const t0 = performance.now(); (function f() { render(((performance.now() - t0) / 1000) % 30); requestAnimationFrame(f); })(); });
+</script>
