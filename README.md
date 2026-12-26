@@ -17,7 +17,7 @@ Créé par **Bleu Serge Alain** ([@realsergealain](https://github.com/realsergea
   <img src="docs/capture_5.webp" alt="Niveau réussi" width="200">
 </p>
 
-[Voir la vidéo de présentation (30 s)](store/video/AkwabaMahjong-pub-30s-leger.mp4)
+[Voir la vidéo de présentation (30 s)](store/video/AkwabaMahjong-pub-telephone.mp4)
 
 ## Sommaire
 

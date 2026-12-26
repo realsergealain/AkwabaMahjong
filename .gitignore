@@ -8,7 +8,7 @@ store/site/
 
 # Vidéos rendues (sauf la version légère) et essais
 store/video/*.mp4
-!store/video/AkwabaMahjong-pub-30s-leger.mp4
+!store/video/AkwabaMahjong-pub-telephone.mp4
 store/video/*.wav
 art_src/apercu.png
 __pycache__/
